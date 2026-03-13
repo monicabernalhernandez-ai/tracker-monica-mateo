@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Monica & Mateo · Tracker Semanal</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;1,400&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --rose: #f2a7b3; --rose-light: #fde8ec; --rose-dark: #d97a8a;
+    --sage: #a8c5a0; --sage-light: #e8f3e6;
+    --peach: #f5c9a0; --peach-light: #fef0e3;
+    --lavender: #c5b8e8; --lavender-light: #ede9f8;
+    --cream: #fdf8f4; --text: #4a3f3f; --text-soft: #8a7878;
+    --white: #ffffff;
+    --shadow: 0 4px 24px rgba(180,120,120,0.10);
+    --shadow-sm: 0 2px 10px rgba(180,120,120,0.08);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'DM Sans', sans-serif; background: var(--cream); color: var(--text); min-height: 100vh; }
+  body::before { content:''; position:fixed; top:-120px; right:-120px; width:400px; height:400px; background:radial-gradient(circle,#fde8ec 0%,transparent 70%); z-index:0; pointer-events:none; }
+  body::after  { content:''; position:fixed; bottom:-100px; left:-100px; width:350px; height:350px; background:radial-gradient(circle,#e8f3e6 0%,transparent 70%); z-index:0; pointer-events:none; }
+  .app { position:relative; z-index:1; max-width:980px; margin:0 auto; padding:32px 20px 60px; }
+
+  .loading-screen { position:fixed; inset:0; background:var(--cream); display:flex; flex-direction:column; align-items:center; justify-content:center; z-index:200; gap:16px; }
+  .loading-screen .logo { font-family:'Playfair Display',serif; font-size:1.8rem; color:var(--rose-dark); }
+  .loading-screen .logo span { font-style:italic; color:var(--sage); }
+  .spinner { width:36px; height:36px; border-radius:50%; border:3px solid var(--rose-light); border-top-color:var(--rose-dark); animation:spin 0.8s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  .loading-text { font-size:0.85rem; color:var(--text-soft); }
+
+  .sync-dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:#a8c5a0; margin-right:6px; vertical-align:middle; animation:pulse 2s ease-in-out infinite; }
+  .sync-dot.syncing { background:var(--peach); animation:none; }
+  .sync-dot.error { background:#e08080; animation:none; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+  header { text-align:center; margin-bottom:28px; }
+  .header-title { font-family:'Playfair Display',serif; font-size:2.2rem; color:var(--rose-dark); letter-spacing:-0.5px; }
+  .header-title span { font-style:italic; color:var(--sage); }
+  .header-meta { margin-top:10px; display:flex; align-items:center; justify-content:center; gap:8px; flex-wrap:wrap; }
+  .week-badge { display:inline-block; background:var(--white); border:1.5px solid var(--rose-light); border-radius:24px; padding:6px 20px; font-size:0.82rem; color:var(--text-soft); letter-spacing:0.5px; font-weight:500; }
+  .sync-badge { display:inline-flex; align-items:center; background:var(--white); border:1.5px solid var(--sage-light); border-radius:24px; padding:6px 16px; font-size:0.80rem; color:var(--text-soft); font-weight:500; }
+  .reset-btn { display:inline-block; background:var(--rose-light); border:none; border-radius:24px; padding:6px 18px; font-size:0.80rem; color:var(--rose-dark); font-weight:500; cursor:pointer; font-family:'DM Sans',sans-serif; transition:background 0.2s; }
+  .reset-btn:hover { background:#fbd0d8; }
+
+  /* MAIN TABS */
+  .main-tabs { display:flex; gap:10px; justify-content:center; margin-bottom:28px; flex-wrap:wrap; }
+  .main-tab { border:none; border-radius:40px; padding:10px 26px; font-size:0.92rem; font-family:'DM Sans',sans-serif; font-weight:500; cursor:pointer; transition:all 0.2s; background:var(--white); color:var(--text-soft); box-shadow:var(--shadow-sm); }
+  .main-tab.active-monica { background:linear-gradient(135deg,var(--rose),#f0829a); color:white; box-shadow:0 4px 16px rgba(242,167,179,0.45); }
+  .main-tab.active-mateo  { background:linear-gradient(135deg,var(--lavender),#a99ad4); color:white; box-shadow:0 4px 16px rgba(197,184,232,0.45); }
+  .main-tab.active-history { background:linear-gradient(135deg,#b8d4b0,#8ab882); color:white; box-shadow:0 4px 16px rgba(168,197,160,0.45); }
+
+  .panel { display:none; }
+  .panel.active { display:block; animation:fadeIn 0.25s ease; }
+  @keyframes fadeIn { from{opacity:0;transform:translateY(6px)} to{opacity:1;transform:translateY(0)} }
+
+  .card { background:var(--white); border-radius:20px; box-shadow:var(--shadow); padding:26px 28px; margin-bottom:20px; }
+  .card-title { font-family:'Playfair Display',serif; font-size:1.15rem; margin-bottom:18px; display:flex; align-items:center; gap:10px; }
+
+  .items-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  @media (max-width:520px) { .items-grid{grid-template-columns:1fr;} .header-title{font-size:1.6rem;} }
+
+  .item { background:var(--cream); border-radius:14px; padding:14px 16px; display:flex; flex-direction:column; gap:8px; transition:box-shadow 0.2s; }
+  .item:hover { box-shadow:var(--shadow-sm); }
+  .item-header { display:flex; justify-content:space-between; align-items:center; }
+  .item-label { font-size:0.88rem; font-weight:500; }
+  .item-count { font-size:0.78rem; color:var(--text-soft); }
+  .dots { display:flex; gap:6px; flex-wrap:wrap; }
+  .dot { width:26px; height:26px; border-radius:50%; border:2px solid #e8dede; background:var(--white); cursor:pointer; transition:all 0.18s; display:flex; align-items:center; justify-content:center; font-size:0.75rem; }
+  .dot:hover { transform:scale(1.12); }
+  .monica-panel .dot.filled { background:linear-gradient(135deg,var(--rose),#f0829a); border-color:var(--rose); color:white; }
+  .monica-panel .dot.filled::after { content:'✓'; }
+  .monica-panel .dot.over { background:#e05070; border-color:#c03050; color:white; }
+  .monica-panel .dot.over::after { content:'!'; }
+  .mateo-panel .dot.filled { background:linear-gradient(135deg,var(--lavender),#a99ad4); border-color:var(--lavender); color:white; }
+  .mateo-panel .dot.filled::after { content:'✓'; }
+  .mateo-panel .dot.over { background:#8060c0; border-color:#6040a0; color:white; }
+  .mateo-panel .dot.over::after { content:'!'; }
+
+  .item-status { font-size:0.75rem; font-weight:500; border-radius:8px; padding:2px 8px; display:inline-block; width:fit-content; }
+  .status-ok { background:var(--sage-light); color:#5a8a52; }
+  .status-over { background:#fde8e8; color:#c04040; }
+  .status-empty { background:#f5f0f0; color:var(--text-soft); }
+
+  .exercise-grid { display:grid; grid-template-columns:repeat(7,1fr); gap:8px; margin-top:4px; }
+  @media (max-width:600px) { .exercise-grid{grid-template-columns:repeat(4,1fr);} }
+  .day-card { border-radius:14px; padding:10px 6px; background:var(--cream); text-align:center; cursor:pointer; transition:all 0.2s; border:2px solid transparent; }
+  .day-card:hover { transform:translateY(-2px); box-shadow:var(--shadow-sm); }
+  .day-card .day-name { font-size:0.7rem; text-transform:uppercase; letter-spacing:0.8px; color:var(--text-soft); font-weight:500; }
+  .day-card .day-check { font-size:1.4rem; margin:6px 0 2px; }
+  .day-card.done-monica { background:var(--rose-light); border-color:var(--rose); }
+  .day-card.done-mateo  { background:var(--lavender-light); border-color:var(--lavender); }
+  .day-card .day-type { font-size:0.65rem; color:var(--text-soft); max-width:60px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; margin:0 auto; }
+
+  .modal-overlay { display:none; position:fixed; inset:0; background:rgba(100,70,70,0.18); backdrop-filter:blur(4px); z-index:100; align-items:center; justify-content:center; }
+  .modal-overlay.open { display:flex; }
+  .modal { background:white; border-radius:24px; padding:30px; width:320px; box-shadow:0 20px 60px rgba(180,120,120,0.2); animation:popIn 0.25s ease; }
+  @keyframes popIn { from{transform:scale(0.92);opacity:0} to{transform:scale(1);opacity:1} }
+  .modal h3 { font-family:'Playfair Display',serif; font-size:1.1rem; margin-bottom:16px; color:var(--text); }
+  .modal input { width:100%; border:1.5px solid #e8dede; border-radius:12px; padding:10px 14px; font-size:0.9rem; font-family:'DM Sans',sans-serif; color:var(--text); outline:none; transition:border 0.2s; margin-bottom:14px; }
+  .modal input:focus { border-color:var(--rose); }
+  .modal-btns { display:flex; gap:10px; justify-content:flex-end; }
+  .btn { border:none; border-radius:12px; padding:9px 20px; font-size:0.87rem; font-family:'DM Sans',sans-serif; font-weight:500; cursor:pointer; transition:all 0.18s; }
+  .btn-cancel { background:var(--cream); color:var(--text-soft); }
+  .btn-cancel:hover { background:#f0eaea; }
+  .btn-save-monica { background:linear-gradient(135deg,var(--rose),#f0829a); color:white; }
+  .btn-save-mateo  { background:linear-gradient(135deg,var(--lavender),#a99ad4); color:white; }
+  .btn-remove { background:#fde8e8; color:#c04040; margin-right:auto; }
+
+  .summary { background:var(--white); border-radius:20px; padding:20px 26px; margin-bottom:20px; box-shadow:var(--shadow); display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
+  .summary-title { font-family:'Playfair Display',serif; font-size:1rem; flex:1; min-width:120px; }
+  .summary-pill { border-radius:20px; padding:5px 14px; font-size:0.82rem; font-weight:500; }
+  .pill-good { background:var(--sage-light); color:#4a7a42; }
+  .pill-warn { background:var(--peach-light); color:#a07030; }
+  .pill-bad  { background:#fde8e8; color:#c04040; }
+  .exercise-goal { margin-top:14px; font-size:0.82rem; color:var(--text-soft); display:flex; align-items:center; gap:8px; }
+  .goal-badge { border-radius:20px; padding:3px 12px; font-weight:600; font-size:0.82rem; }
+  .goal-met   { background:var(--sage-light); color:#4a7a42; }
+  .goal-unmet { background:var(--peach-light); color:#a07030; }
+
+  /* ── HISTORY ── */
+  .history-controls {
+    display:flex; align-items:center; justify-content:space-between;
+    background:var(--white); border-radius:20px; padding:16px 22px;
+    box-shadow:var(--shadow); margin-bottom:20px; flex-wrap:wrap; gap:12px;
+  }
+  .history-controls h2 { font-family:'Playfair Display',serif; font-size:1.1rem; }
+  .week-nav { display:flex; align-items:center; gap:10px; }
+  .nav-btn { border:none; background:var(--cream); border-radius:12px; width:34px; height:34px; font-size:1rem; cursor:pointer; transition:all 0.18s; display:flex; align-items:center; justify-content:center; color:var(--text); }
+  .nav-btn:hover { background:var(--rose-light); color:var(--rose-dark); }
+  .nav-btn:disabled { opacity:0.3; cursor:default; }
+  .week-label-nav { font-size:0.85rem; color:var(--text-soft); font-weight:500; min-width:140px; text-align:center; }
+
+  /* averages */
+  .avg-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:20px; }
+  @media(max-width:600px){.avg-grid{grid-template-columns:1fr;}}
+  .avg-card { background:var(--white); border-radius:20px; box-shadow:var(--shadow); padding:22px 24px; }
+  .avg-card-title { font-family:'Playfair Display',serif; font-size:1rem; margin-bottom:14px; display:flex; align-items:center; gap:8px; }
+  .avg-row { display:flex; align-items:center; justify-content:space-between; padding:7px 0; border-bottom:1px solid #f5efef; font-size:0.85rem; }
+  .avg-row:last-child { border-bottom:none; }
+  .avg-bar-wrap { flex:1; margin:0 12px; height:6px; background:#f0eaea; border-radius:6px; overflow:hidden; }
+  .avg-bar { height:100%; border-radius:6px; transition:width 0.5s ease; }
+  .bar-monica { background:linear-gradient(90deg,var(--rose),#f0829a); }
+  .bar-mateo  { background:linear-gradient(90deg,var(--lavender),#a99ad4); }
+  .bar-over   { background:linear-gradient(90deg,#e07080,#c05060); }
+  .avg-val { font-size:0.82rem; font-weight:600; color:var(--text); min-width:36px; text-align:right; }
+
+  /* week detail */
+  .week-detail { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  @media(max-width:600px){.week-detail{grid-template-columns:1fr;}}
+  .detail-card { background:var(--white); border-radius:20px; box-shadow:var(--shadow); padding:22px 24px; }
+  .detail-card-title { font-family:'Playfair Display',serif; font-size:1rem; margin-bottom:14px; display:flex; align-items:center; gap:8px; }
+  .detail-food-row { display:flex; align-items:center; justify-content:space-between; padding:6px 0; border-bottom:1px solid #f5efef; font-size:0.84rem; }
+  .detail-food-row:last-child { border-bottom:none; }
+  .detail-food-name { color:var(--text); }
+  .detail-food-val { font-weight:600; font-size:0.82rem; }
+  .val-ok   { color:#5a8a52; }
+  .val-over { color:#c04040; }
+  .val-zero { color:var(--text-soft); }
+
+  .detail-ex-grid { display:grid; grid-template-columns:repeat(7,1fr); gap:6px; margin-top:4px; }
+  @media(max-width:480px){.detail-ex-grid{grid-template-columns:repeat(4,1fr);}}
+  .detail-day { border-radius:10px; padding:7px 4px; background:var(--cream); text-align:center; }
+  .detail-day .d-name { font-size:0.65rem; text-transform:uppercase; letter-spacing:0.6px; color:var(--text-soft); }
+  .detail-day .d-check { font-size:1.1rem; margin:4px 0 2px; }
+  .detail-day .d-type { font-size:0.6rem; color:var(--text-soft); overflow:hidden; white-space:nowrap; text-overflow:ellipsis; max-width:44px; margin:0 auto; }
+  .detail-day.done-m { background:var(--rose-light); }
+  .detail-day.done-t { background:var(--lavender-light); }
+  .ex-summary-row { display:flex; align-items:center; gap:8px; margin-top:10px; font-size:0.82rem; color:var(--text-soft); }
+
+  .no-history { text-align:center; padding:40px 20px; color:var(--text-soft); font-size:0.9rem; }
+  .no-history .big { font-size:2rem; margin-bottom:10px; }
+
+  .section-sep { font-family:'Playfair Display',serif; font-size:1rem; color:var(--text-soft); margin:24px 0 14px; display:flex; align-items:center; gap:12px; }
+  .section-sep::before,.section-sep::after { content:''; flex:1; height:1px; background:#ede5e5; }
+</style>
+</head>
+<body>
+
+<div class="loading-screen" id="loadingScreen">
+  <div class="logo">Monica <span>&</span> Mateo</div>
+  <div class="spinner"></div>
+  <div class="loading-text">Conectando con la nube…</div>
+</div>
+
+<div class="app" style="opacity:0;transition:opacity 0.4s" id="mainApp">
+  <header>
+    <div class="header-title">Monica <span>&</span> Mateo</div>
+    <div class="header-meta">
+      <span class="week-badge" id="weekLabel"></span>
+      <span class="sync-badge"><span class="sync-dot" id="syncDot"></span><span id="syncText">Sincronizado</span></span>
+      <button class="reset-btn" onclick="confirmReset()">↺ Reiniciar semana</button>
+    </div>
+  </header>
+
+  <div class="main-tabs">
+    <button class="main-tab active-monica" id="tab-monica"  onclick="switchMain('monica')">🌸 Monica</button>
+    <button class="main-tab" id="tab-mateo"   onclick="switchMain('mateo')">💜 Mateo</button>
+    <button class="main-tab" id="tab-history" onclick="switchMain('history')">📊 Histórico</button>
+  </div>
+
+  <!-- MONICA -->
+  <div class="panel monica-panel active" id="panel-monica">
+    <div id="summary-monica" class="summary"></div>
+    <div class="card">
+      <div class="card-title"><span class="emoji">🍟</span> Gustos de la semana</div>
+      <div class="items-grid" id="food-monica"></div>
+    </div>
+    <div class="card">
+      <div class="card-title"><span class="emoji">🏃‍♀️</span> Ejercicio semanal <small style="font-size:0.75rem;color:var(--text-soft);font-weight:400;margin-left:4px">— mínimo 3 días</small></div>
+      <div class="exercise-grid" id="exercise-monica"></div>
+      <div class="exercise-goal" id="exercise-goal-monica"></div>
+    </div>
+  </div>
+
+  <!-- MATEO -->
+  <div class="panel mateo-panel" id="panel-mateo">
+    <div id="summary-mateo" class="summary"></div>
+    <div class="card">
+      <div class="card-title"><span class="emoji">🍟</span> Gustos de la semana</div>
+      <div class="items-grid" id="food-mateo"></div>
+    </div>
+    <div class="card">
+      <div class="card-title"><span class="emoji">🏋️</span> Ejercicio semanal <small style="font-size:0.75rem;color:var(--text-soft);font-weight:400;margin-left:4px">— mínimo 3 días</small></div>
+      <div class="exercise-grid" id="exercise-mateo"></div>
+      <div class="exercise-goal" id="exercise-goal-mateo"></div>
+    </div>
+  </div>
+
+  <!-- HISTORY -->
+  <div class="panel" id="panel-history">
+    <div id="history-content"></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal">
+  <div class="modal">
+    <h3 id="modal-title">¿Qué ejercicio hiciste?</h3>
+    <input type="text" id="modal-input" placeholder="Ej: caminata, yoga, pesas…" maxlength="40"/>
+    <div class="modal-btns">
+      <button class="btn btn-remove" id="btn-remove" onclick="removeExercise()" style="display:none">Quitar</button>
+      <button class="btn btn-cancel" onclick="closeModal()">Cancelar</button>
+      <button class="btn btn-save-monica" id="btn-save" onclick="saveExercise()">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { getFirestore, doc, onSnapshot, setDoc, collection, getDocs } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyA5HjZxmihjI9ICcTHz9g9Du3jOqrXwX50",
+  authDomain: "gustitos-d3a33.firebaseapp.com",
+  projectId: "gustitos-d3a33",
+  storageBucket: "gustitos-d3a33.firebasestorage.app",
+  messagingSenderId: "1062320785414",
+  appId: "1:1062320785414:web:a9dfc4f6650244861c5b87"
+};
+
+const fireApp = initializeApp(firebaseConfig);
+const db = getFirestore(fireApp);
+
+const FOOD_ITEMS = [
+  { key:'fritos',   label:'Fritos',                max:3, emoji:'🍟' },
+  { key:'chatarra', label:'Comida chatarra',        max:2, emoji:'🍔' },
+  { key:'porcion',  label:'Pasarse de la porción',  max:1, emoji:'🍽️' },
+  { key:'postre',   label:'Postre o dulce',         max:2, emoji:'🍰' },
+  { key:'harina',   label:'Harina extra',           max:1, emoji:'🥐' },
+  { key:'gluten',   label:'Gluten',                 max:3, emoji:'🫓' },
+  { key:'jugos',    label:'Jugos',                  max:2, emoji:'🧃' },
+];
+const DAYS = ['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'];
+
+// ── Week key helpers ──
+function getWeekKey(offset=0) {
+  const now = new Date();
+  const day = now.getDay();
+  const diff = day >= 5 ? day - 5 : day + 2;
+  const fri = new Date(now);
+  fri.setDate(now.getDate() - diff + offset * 7);
+  return `week-${fri.getFullYear()}-${String(fri.getMonth()+1).padStart(2,'0')}-${String(fri.getDate()).padStart(2,'0')}`;
+}
+
+function weekKeyToLabel(key) {
+  const parts = key.replace('week-','').split('-');
+  const fri = new Date(parseInt(parts[0]), parseInt(parts[1])-1, parseInt(parts[2]));
+  const next = new Date(fri); next.setDate(fri.getDate()+7);
+  const fmt = d => d.toLocaleDateString('es-CO',{day:'numeric',month:'short'});
+  return `${fmt(fri)} – ${fmt(next)}`;
+}
+
+function setWeekLabel() {
+  document.getElementById('weekLabel').textContent = weekKeyToLabel(getWeekKey());
+}
+
+// ── State ──
+let state = { monica:{food:{},exercise:{}}, mateo:{food:{},exercise:{}} };
+let allWeeks = {}; // { weekKey: {monica,mateo} }
+let historyNavOffset = 0; // 0 = current week, -1 = last week, etc
+let modalUser = null, modalDay = null;
+let currentMain = 'monica';
+
+const currentWeekKey = getWeekKey();
+const docRef = doc(db, 'trackers', currentWeekKey);
+
+function setSyncStatus(s) {
+  const dot = document.getElementById('syncDot');
+  const txt = document.getElementById('syncText');
+  dot.className = 'sync-dot'+(s==='syncing'?' syncing':s==='error'?' error':'');
+  txt.textContent = s==='syncing'?'Guardando…':s==='error'?'Sin conexión':'Sincronizado';
+}
+
+// Listen to current week
+onSnapshot(docRef, snap => {
+  if (snap.exists()) {
+    const d = snap.data();
+    state.monica = d.monica || {food:{},exercise:{}};
+    state.mateo  = d.mateo  || {food:{},exercise:{}};
+    allWeeks[currentWeekKey] = { monica: state.monica, mateo: state.mateo };
+  }
+  renderCurrent();
+  document.getElementById('loadingScreen').style.display = 'none';
+  document.getElementById('mainApp').style.opacity = '1';
+}, err => {
+  console.error(err);
+  setSyncStatus('error');
+  document.getElementById('loadingScreen').style.display = 'none';
+  document.getElementById('mainApp').style.opacity = '1';
+});
+
+// Load all weeks for history
+async function loadAllWeeks() {
+  try {
+    const snap = await getDocs(collection(db, 'trackers'));
+    snap.forEach(d => { allWeeks[d.id] = d.data(); });
+  } catch(e) { console.error(e); }
+}
+loadAllWeeks();
+
+async function save() {
+  setSyncStatus('syncing');
+  try {
+    await setDoc(docRef, { monica:state.monica, mateo:state.mateo, updatedAt:new Date().toISOString() });
+    allWeeks[currentWeekKey] = { monica:state.monica, mateo:state.mateo };
+    setSyncStatus('ok');
+  } catch(e) { setSyncStatus('error'); }
+}
+
+// ── Render current tracker ──
+function renderCurrent() {
+  ['monica','mateo'].forEach(u => { renderFood(u); renderExercise(u); renderSummary(u); });
+  setWeekLabel();
+}
+
+function renderFood(user) {
+  const container = document.getElementById(`food-${user}`);
+  container.innerHTML = '';
+  const fd = state[user].food || {};
+  FOOD_ITEMS.forEach(item => {
+    const used = fd[item.key] || 0;
+    let sc='status-empty', st=`0 / ${item.max}`;
+    if (used>0 && used<=item.max) { sc='status-ok'; st=`${used} / ${item.max}${used===item.max?' ✓':''}`; }
+    if (used>item.max) { sc='status-over'; st=`${used} / ${item.max} ⚠`; }
+    const div = document.createElement('div');
+    div.className = 'item';
+    const total = Math.max(used, item.max);
+    let dots = '';
+    for (let i=0;i<total;i++) {
+      const cls = i<used&&i<item.max?'filled':i>=item.max?'over':'';
+      dots += `<div class="dot ${cls}" data-key="${item.key}" data-max="${item.max}" data-idx="${i}"></div>`;
+    }
+    dots += `<div class="dot add-dot" style="border-style:dashed;opacity:0.4" data-key="${item.key}">+</div>`;
+    div.innerHTML = `
+      <div class="item-header"><span class="item-label">${item.emoji} ${item.label}</span><span class="item-count">máx ${item.max}</span></div>
+      <div class="dots">${dots}</div>
+      <span class="item-status ${sc}">${st}</span>`;
+    container.appendChild(div);
+    div.querySelectorAll('.dot:not(.add-dot)').forEach(dot => {
+      dot.addEventListener('click', () => {
+        const k=dot.dataset.key, idx=parseInt(dot.dataset.idx), u2=state[user].food[k]||0;
+        state[user].food[k] = idx===u2-1?Math.max(0,u2-1):idx+1;
+        save();
+      });
+    });
+    div.querySelectorAll('.add-dot').forEach(dot => {
+      dot.addEventListener('click', () => {
+        state[user].food[dot.dataset.key]=(state[user].food[dot.dataset.key]||0)+1;
+        save();
+      });
+    });
+  });
+}
+
+function renderExercise(user) {
+  const container = document.getElementById(`exercise-${user}`);
+  container.innerHTML = '';
+  const ex = state[user].exercise || {};
+  DAYS.forEach((day,i) => {
+    const done = ex[i]!==undefined && ex[i]!==null;
+    const div = document.createElement('div');
+    div.className = `day-card ${done?`done-${user}`:''}`;
+    div.innerHTML = `<div class="day-name">${day}</div><div class="day-check">${done?'✅':'⬜'}</div><div class="day-type">${done?ex[i]:'—'}</div>`;
+    div.addEventListener('click', () => openModal(user,i,done,done?ex[i]:''));
+    container.appendChild(div);
+  });
+  const count = Object.keys(ex).length;
+  const goalEl = document.getElementById(`exercise-goal-${user}`);
+  const cls = count>=3?'goal-met':'goal-unmet';
+  const msg = count>=3?'¡Meta cumplida! 🎉':`Faltan ${3-count} día${3-count!==1?'s':''} para la meta`;
+  goalEl.innerHTML = `<span class="goal-badge ${cls}">${count}/3</span> ${msg}`;
+}
+
+function renderSummary(user) {
+  const fd=state[user].food||{}, ex=state[user].exercise||{};
+  let over=0,used=0;
+  FOOD_ITEMS.forEach(i=>{const u=fd[i.key]||0;if(u>i.max)over++;if(u>0)used++;});
+  const exc=Object.keys(ex).length;
+  const fp = over>0?`<span class="summary-pill pill-bad">⚠ ${over} categoría${over>1?'s':''} excedida${over>1?'s':''}</span>`
+    :used>0?`<span class="summary-pill pill-good">🌿 Todo en orden</span>`
+    :`<span class="summary-pill pill-warn">Comenzando semana</span>`;
+  const ep = exc>=3?`<span class="summary-pill pill-good">🏅 Ejercicio: meta ✓</span>`
+    :`<span class="summary-pill pill-warn">🏃 Ejercicio: ${exc}/3 días</span>`;
+  const name = user==='monica'?'Monica':'Mateo';
+  document.getElementById(`summary-${user}`).innerHTML=`<div class="summary-title">Resumen de ${name}</div>${fp}${ep}`;
+}
+
+// ── HISTORY ──
+function sortedWeekKeys() {
+  return Object.keys(allWeeks).filter(k=>k.startsWith('week-')).sort().reverse();
+}
+
+function renderHistory() {
+  const keys = sortedWeekKeys();
+  const container = document.getElementById('history-content');
+  if (keys.length === 0) {
+    container.innerHTML = `<div class="no-history"><div class="big">🌱</div>Aún no hay semanas registradas.<br>¡Vuelve la próxima semana!</div>`;
+    return;
+  }
+
+  // clamp nav offset
+  const maxBack = -(keys.length - 1);
+  if (historyNavOffset < maxBack) historyNavOffset = maxBack;
+  if (historyNavOffset > 0) historyNavOffset = 0;
+
+  // current viewed week
+  const viewKey = keys[Math.abs(historyNavOffset)];
+  const viewData = allWeeks[viewKey] || { monica:{food:{},exercise:{}}, mateo:{food:{},exercise:{}} };
+  const isCurrentWeek = viewKey === currentWeekKey;
+
+  // ── Averages across all weeks ──
+  const avgMonica = computeAverages(keys, 'monica');
+  const avgMateo  = computeAverages(keys, 'mateo');
+
+  let html = '';
+
+  // Nav controls
+  html += `
+  <div class="history-controls">
+    <h2>📅 Semana a semana</h2>
+    <div class="week-nav">
+      <button class="nav-btn" id="nav-prev" onclick="histNav(1)" ${historyNavOffset <= -(keys.length-1)?'disabled':''}>←</button>
+      <span class="week-label-nav">${weekKeyToLabel(viewKey)}${isCurrentWeek?' <span style="font-size:0.72rem;color:var(--rose-dark)">• actual</span>':''}</span>
+      <button class="nav-btn" id="nav-next" onclick="histNav(-1)" ${historyNavOffset >= 0?'disabled':''}>→</button>
+    </div>
+  </div>`;
+
+  // Week detail
+  html += `<div class="week-detail">`;
+  html += weekDetailCard(viewData, 'monica', '🌸 Monica');
+  html += weekDetailCard(viewData, 'mateo',  '💜 Mateo');
+  html += `</div>`;
+
+  // Averages section
+  if (keys.length > 1) {
+    html += `<div class="section-sep">Promedios · ${keys.length} semanas</div>`;
+    html += `<div class="avg-grid">`;
+    html += avgCard(avgMonica, '🌸 Monica', 'monica', keys.length);
+    html += avgCard(avgMateo,  '💜 Mateo',  'mateo',  keys.length);
+    html += `</div>`;
+  }
+
+  container.innerHTML = html;
+}
+
+function weekDetailCard(data, user, title) {
+  const fd = (data[user]||{}).food || {};
+  const ex = (data[user]||{}).exercise || {};
+  const exCount = Object.keys(ex).length;
+  const metaEx = exCount >= 3;
+
+  let foodRows = FOOD_ITEMS.map(item => {
+    const used = fd[item.key] || 0;
+    const cls = used === 0 ? 'val-zero' : used > item.max ? 'val-over' : 'val-ok';
+    const flag = used > item.max ? ' ⚠' : used === item.max ? ' ✓' : '';
+    return `<div class="detail-food-row">
+      <span class="detail-food-name">${item.emoji} ${item.label}</span>
+      <span class="detail-food-val ${cls}">${used}/${item.max}${flag}</span>
+    </div>`;
+  }).join('');
+
+  let exDays = DAYS.map((d,i) => {
+    const done = ex[i]!==undefined && ex[i]!==null;
+    const cls = done ? (user==='monica'?'done-m':'done-t') : '';
+    return `<div class="detail-day ${cls}">
+      <div class="d-name">${d}</div>
+      <div class="d-check">${done?'✅':'⬜'}</div>
+      <div class="d-type">${done?ex[i]:'—'}</div>
+    </div>`;
+  }).join('');
+
+  const exBadgeCls = metaEx?'goal-met':'goal-unmet';
+  const exMsg = metaEx?'Meta cumplida 🎉':`${exCount}/3 días`;
+
+  return `<div class="detail-card">
+    <div class="detail-card-title">${title}</div>
+    ${foodRows}
+    <div style="margin-top:14px;margin-bottom:6px;font-size:0.8rem;color:var(--text-soft);font-weight:500">EJERCICIO</div>
+    <div class="detail-ex-grid">${exDays}</div>
+    <div class="ex-summary-row"><span class="goal-badge ${exBadgeCls}" style="font-size:0.75rem;padding:2px 10px">${exMsg}</span></div>
+  </div>`;
+}
+
+function computeAverages(keys, user) {
+  const totals = {}, exTotal = { days: 0 };
+  FOOD_ITEMS.forEach(i => totals[i.key] = 0);
+  keys.forEach(k => {
+    const d = allWeeks[k] || {};
+    const fd = (d[user]||{}).food || {};
+    const ex = (d[user]||{}).exercise || {};
+    FOOD_ITEMS.forEach(i => totals[i.key] += fd[i.key]||0);
+    exTotal.days += Object.keys(ex).length;
+  });
+  const n = keys.length;
+  const avgs = {};
+  FOOD_ITEMS.forEach(i => avgs[i.key] = totals[i.key]/n);
+  avgs._exDays = exTotal.days/n;
+  return avgs;
+}
+
+function avgCard(avgs, title, user, weeks) {
+  const barColor = user==='monica'?'bar-monica':'bar-mateo';
+  let rows = FOOD_ITEMS.map(item => {
+    const avg = avgs[item.key];
+    const pct = Math.min(100, (avg/item.max)*100);
+    const isOver = avg > item.max;
+    const barCls = isOver ? 'bar-over' : barColor;
+    const valCls = isOver ? 'val-over' : avg>0 ? 'val-ok' : 'val-zero';
+    return `<div class="avg-row">
+      <span style="font-size:0.83rem">${item.emoji} ${item.label}</span>
+      <div class="avg-bar-wrap"><div class="avg-bar ${barCls}" style="width:${pct}%"></div></div>
+      <span class="avg-val ${valCls}">${avg.toFixed(1)}</span>
+    </div>`;
+  }).join('');
+
+  const exAvg = avgs._exDays;
+  const exPct = Math.min(100,(exAvg/7)*100);
+  const exCls = exAvg>=3?'val-ok':exAvg>0?'val-over':'val-zero';
+  // Color interpolates red→yellow→green based on days (0=red, 3=yellow, 7=green)
+  const exR = Math.round(Math.max(0, 220 - (exAvg/7)*120));
+  const exG = Math.round(Math.min(180, (exAvg/7)*180));
+  const exBarColor = `linear-gradient(90deg, rgb(${exR},${exG},90), rgb(${Math.max(0,exR-30)},${Math.min(200,exG+20)},70))`;
+  rows += `<div class="avg-row">
+    <span style="font-size:0.83rem">🏃 Días ejercicio</span>
+    <div class="avg-bar-wrap"><div class="avg-bar" style="width:${exPct}%;background:${exBarColor}"></div></div>
+    <span class="avg-val ${exCls}">${exAvg.toFixed(1)}</span>
+  </div>`;
+
+  return `<div class="avg-card">
+    <div class="avg-card-title">${title} <span style="font-size:0.75rem;color:var(--text-soft);font-weight:400">· prom. ${weeks} sem.</span></div>
+    ${rows}
+  </div>`;
+}
+
+window.histNav = function(dir) {
+  historyNavOffset += dir;
+  renderHistory();
+};
+
+// ── Main tab switch ──
+window.switchMain = function(tab) {
+  currentMain = tab;
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.main-tab').forEach(t=>{ t.className='main-tab'; });
+  document.getElementById(`panel-${tab}`).classList.add('active');
+  const btn = document.getElementById(`tab-${tab}`);
+  if (tab==='monica') btn.classList.add('active-monica');
+  else if (tab==='mateo') btn.classList.add('active-mateo');
+  else if (tab==='history') {
+    btn.classList.add('active-history');
+    historyNavOffset = 0;
+    loadAllWeeks().then(() => renderHistory());
+  }
+};
+
+// ── Modal ──
+function openModal(user, dayIdx, hasDone, currentType) {
+  modalUser=user; modalDay=dayIdx;
+  document.getElementById('modal-title').textContent=`${DAYS[dayIdx]} — ¿Qué ejercicio?`;
+  document.getElementById('modal-input').value=hasDone?currentType:'';
+  document.getElementById('btn-save').className=`btn btn-save-${user}`;
+  document.getElementById('btn-remove').style.display=hasDone?'block':'none';
+  document.getElementById('modal').classList.add('open');
+  setTimeout(()=>document.getElementById('modal-input').focus(),100);
+}
+window.openModal = openModal;
+
+window.closeModal = () => {
+  document.getElementById('modal').classList.remove('open');
+  modalUser=null; modalDay=null;
+};
+
+window.saveExercise = () => {
+  const val=document.getElementById('modal-input').value.trim();
+  if (!val){document.getElementById('modal-input').focus();return;}
+  if (!state[modalUser].exercise) state[modalUser].exercise={};
+  state[modalUser].exercise[modalDay]=val;
+  save(); window.closeModal();
+};
+
+window.removeExercise = () => {
+  if (state[modalUser].exercise) delete state[modalUser].exercise[modalDay];
+  save(); window.closeModal();
+};
+
+window.confirmReset = () => {
+  if (confirm('¿Reiniciar el tracker esta semana? Se borrarán los datos de los dos.')) {
+    state={ monica:{food:{},exercise:{}}, mateo:{food:{},exercise:{}} };
+    save();
+  }
+};
+
+document.getElementById('modal-input').addEventListener('keydown', e=>{
+  if(e.key==='Enter') window.saveExercise();
+  if(e.key==='Escape') window.closeModal();
+});
+document.getElementById('modal').addEventListener('click', e=>{
+  if(e.target===document.getElementById('modal')) window.closeModal();
+});
+</script>
+</body>
+</html>
